@@ -3,6 +3,8 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
+    image: openscad-studio:latest
+    container_name: openscad-studio
     ports:
       - "3000:3000"
     volumes:
@@ -11,4 +13,11 @@ services:
       - RUST_LOG=info
       - STATIC_DIR=/app/dist
       - PORT=3000
+      - OPENSCADPATH=/opt/openscad/libraries
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3000/api/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
     restart: unless-stopped

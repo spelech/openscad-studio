@@ -36,11 +36,18 @@ RUN cargo build --release
 # Stage 3: Final runtime image
 FROM debian:bookworm-slim
 
-# Install OpenSCAD dependencies and helper tools
+# Install OpenSCAD dependencies, headless rendering libraries, fonts, and helper tools
 RUN apt-get update && apt-get install -y \
     openscad \
     curl \
     ca-certificates \
+    libgl1-mesa-glx \
+    libegl1 \
+    libfontconfig1 \
+    libharfbuzz0b \
+    libgomp1 \
+    fonts-dejavu-core \
+    tar \
     && rm -rf /var/lib/apt/lists/*
 
 # Install modern OpenSCAD snapshot with Manifold (--backend=manifold) support
@@ -52,6 +59,14 @@ RUN curl -fSL -o /tmp/openscad.AppImage "https://files.openscad.org/snapshots/Op
     rm /tmp/openscad.AppImage && \
     ln -sf /opt/openscad/AppRun /usr/local/bin/openscad
 
+# Install bundled BOSL2 library for modern attachments, fillets, chamfers, and threads
+ARG BOSL2_VERSION=master
+RUN mkdir -p /opt/openscad/libraries && \
+    curl -fSL -o /tmp/BOSL2.tar.gz "https://github.com/BelfrySCAD/BOSL2/archive/refs/heads/${BOSL2_VERSION}.tar.gz" && \
+    tar -xzf /tmp/BOSL2.tar.gz -C /opt/openscad/libraries && \
+    mv /opt/openscad/libraries/BOSL2-${BOSL2_VERSION} /opt/openscad/libraries/BOSL2 && \
+    rm /tmp/BOSL2.tar.gz
+
 WORKDIR /app
 
 # Copy compiled Rust server binary
@@ -60,11 +75,20 @@ COPY --from=server-builder /app/apps/server/target/release/openscad-studio-serve
 # Copy built frontend assets
 COPY --from=ui-builder /app/apps/ui/dist /app/dist
 
+# Set up persistent workspace mount
+RUN mkdir -p /workspace
+VOLUME ["/workspace"]
+
 # Expose the web & API server port
 EXPOSE 3000
 
 ENV RUST_LOG=info
 ENV STATIC_DIR=/app/dist
+ENV OPENSCADPATH=/opt/openscad/libraries
+ENV PORT=3000
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=5s --retries=3 \
+    CMD curl -f http://localhost:3000/api/health || exit 1
 
 # Run the server
 CMD ["/app/openscad-studio-server"]
