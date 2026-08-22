@@ -36,5 +36,23 @@ describe('settingsStore', () => {
     expect(settings.ui.hasCompletedNux).toBe(true);
     expect(settings.mcp.enabled).toBe(true);
     expect(settings.mcp.port).toBe(32123);
+    expect(settings.ai.promptProfile).toBe('maker');
+    expect(settings.ai.customPrompt).toBe('');
+  });
+
+  it('preserves custom ai settings when loaded from localStorage', () => {
+    localStorage.setItem(
+      'openscad-studio-settings',
+      JSON.stringify({
+        ai: {
+          promptProfile: 'bosl2',
+          customPrompt: 'Always use metric hardware',
+        },
+      })
+    );
+
+    const settings = loadSettings();
+    expect(settings.ai.promptProfile).toBe('bosl2');
+    expect(settings.ai.customPrompt).toBe('Always use metric hardware');
   });
 });

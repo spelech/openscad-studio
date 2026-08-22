@@ -10,7 +10,7 @@ import {
 import { requestRender } from '../stores/renderRequestStore';
 import {
   createModel,
-  SYSTEM_PROMPT,
+  buildSystemPrompt,
   buildTools,
   type AiToolCallbacks,
   type CreateModelOptions,
@@ -831,7 +831,12 @@ export function useAiAgent(options: UseAiAgentOptions = {}) {
           in: 'inches',
           units: 'dimensionless',
         };
-        const dynamicSystem = `${SYSTEM_PROMPT}\n\nCurrent measurement unit: ${measurementUnit} (${unitLabels[measurementUnit]}) — all displayed dimensions use this unit`;
+        const currentSettings = loadSettings();
+        const basePrompt = buildSystemPrompt({
+          profile: currentSettings.ai?.promptProfile,
+          customPrompt: currentSettings.ai?.customPrompt,
+        });
+        const dynamicSystem = `${basePrompt}\n\nCurrent measurement unit: ${measurementUnit} (${unitLabels[measurementUnit]}) — all displayed dimensions use this unit`;
 
         const result = await startAiStreamImpl({
           model,

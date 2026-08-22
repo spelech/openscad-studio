@@ -79,10 +79,8 @@ describe('WelcomeScreen', () => {
     );
 
     expect(screen.getByTestId('welcome-ai-entry').className).toContain('ph-no-capture');
-    const combobox = await screen.findByRole('combobox');
-    expect(combobox).toBeTruthy();
     await waitFor(() => {
-      expect(combobox.textContent).toContain('GPT-5.4');
+      expect(screen.getByText('GPT-5.4')).toBeInTheDocument();
     });
   });
 

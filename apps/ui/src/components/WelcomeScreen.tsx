@@ -3,6 +3,7 @@ import type { ModelSelectionSurface } from '../analytics/runtime';
 import { Button, Text } from './ui';
 import { AiComposer } from './AiComposer';
 import { ModelSelector } from './ModelSelector';
+import { PromptProfileSelector } from './PromptProfileSelector';
 import { TbFileText, TbFolder, TbFolderOpen } from 'react-icons/tb';
 import { getPlatform } from '../platform';
 import { useHasApiKey, type AiProvider } from '../stores/apiKeyStore';
@@ -181,13 +182,16 @@ export function WelcomeScreen({
                 submitLabel="Build"
                 submitTitle="Build"
                 trailingControls={
-                  <ModelSelector
-                    currentModel={currentModel}
-                    currentProvider={currentProvider}
-                    availableProviders={availableProviders}
-                    onChange={(model, provider) => onModelChange?.(model, 'welcome', provider)}
-                    compact
-                  />
+                  <div className="flex items-center gap-1.5">
+                    <PromptProfileSelector compact />
+                    <ModelSelector
+                      currentModel={currentModel}
+                      currentProvider={currentProvider}
+                      availableProviders={availableProviders}
+                      onChange={(model, provider) => onModelChange?.(model, 'welcome', provider)}
+                      compact
+                    />
+                  </div>
                 }
                 onTextChange={onDraftTextChange}
                 onFilesSelected={onDraftFilesSelected}

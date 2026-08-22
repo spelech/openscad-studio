@@ -3,6 +3,7 @@ import { ChatImage, ChatImageGrid } from './ChatImage';
 import { Button } from './ui';
 import { MarkdownMessage } from './MarkdownMessage';
 import { ModelSelector } from './ModelSelector';
+import { PromptProfileSelector } from './PromptProfileSelector';
 import { AiComposer, type AiComposerRef } from './AiComposer';
 import { AiAccessEmptyState } from './AiAccessEmptyState';
 import { useAnalytics, type ModelSelectionSurface } from '../analytics/runtime';
@@ -831,14 +832,17 @@ export const AiPromptPanel = forwardRef<AiPromptPanelRef, AiPromptPanelProps>(
             submitLabel="Send"
             submitTitle="Send (Enter). Shift+Enter adds a newline."
             trailingControls={
-              <ModelSelector
-                currentModel={currentModel}
-                currentProvider={currentProvider}
-                availableProviders={availableProviders}
-                onChange={(model, provider) => onModelChange?.(model, 'ai_panel', provider)}
-                disabled={isStreaming}
-                compact
-              />
+              <div className="flex items-center gap-1.5">
+                <PromptProfileSelector disabled={isStreaming} compact />
+                <ModelSelector
+                  currentModel={currentModel}
+                  currentProvider={currentProvider}
+                  availableProviders={availableProviders}
+                  onChange={(model, provider) => onModelChange?.(model, 'ai_panel', provider)}
+                  disabled={isStreaming}
+                  compact
+                />
+              </div>
             }
             onTextChange={onTextChange}
             onFilesSelected={onFilesSelected}

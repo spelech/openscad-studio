@@ -13,7 +13,7 @@ import { buildPreview3dObject, loadOffPreviewModelFromUrl } from './preview3dMod
 export type PresetView = 'front' | 'back' | 'top' | 'bottom' | 'left' | 'right' | 'isometric';
 
 export interface CaptureOptions {
-  view?: PresetView | 'current';
+  view?: PresetView | 'current' | 'quad_view';
   azimuth?: number;
   elevation?: number;
   width?: number;
@@ -115,33 +115,75 @@ export async function captureOffscreen(
   const axesOverlay = createPreviewAxesOverlay(axisMetrics, sceneStyle, { showLabels: false });
   scene.add(axesOverlay);
 
-  let direction: [number, number, number];
-  if (options.azimuth !== undefined || options.elevation !== undefined) {
-    direction = azimuthElevationToDirection(options.azimuth ?? 45, options.elevation ?? 30);
-  } else {
-    const preset = (options.view as PresetView) || 'isometric';
-    direction = PRESET_DIRECTIONS[preset] ?? PRESET_DIRECTIONS.isometric;
-  }
-
-  const camera = new THREE.PerspectiveCamera(
-    sceneStyle.camera.perspectiveFov,
-    width / height,
-    sceneStyle.camera.near,
-    framing.cameraFar
-  );
   const fitSphere = getExpandedFitBox(modelFrame.box, sceneStyle).getBoundingSphere(
     new THREE.Sphere()
   );
-  camera.position.copy(
-    computeCameraPosition(
-      direction,
-      fitSphere.center,
-      getDistanceToFitSphere(camera, fitSphere.radius)
-    )
-  );
-  camera.lookAt(fitSphere.center);
 
-  renderer.render(scene, camera);
+  if (options.view === 'quad_view') {
+    renderer.setScissorTest(true);
+    const halfW = Math.floor(width / 2);
+    const halfH = Math.floor(height / 2);
+
+    const quadViews: Array<{
+      direction: [number, number, number];
+      x: number;
+      y: number;
+    }> = [
+      { direction: PRESET_DIRECTIONS.top, x: 0, y: halfH },
+      { direction: PRESET_DIRECTIONS.isometric, x: halfW, y: halfH },
+      { direction: PRESET_DIRECTIONS.front, x: 0, y: 0 },
+      { direction: PRESET_DIRECTIONS.right, x: halfW, y: 0 },
+    ];
+
+    const quadCamera = new THREE.PerspectiveCamera(
+      sceneStyle.camera.perspectiveFov,
+      halfW / halfH,
+      sceneStyle.camera.near,
+      framing.cameraFar
+    );
+
+    for (const q of quadViews) {
+      renderer.setViewport(q.x, q.y, halfW, halfH);
+      renderer.setScissor(q.x, q.y, halfW, halfH);
+      quadCamera.position.copy(
+        computeCameraPosition(
+          q.direction,
+          fitSphere.center,
+          getDistanceToFitSphere(quadCamera, fitSphere.radius)
+        )
+      );
+      quadCamera.lookAt(fitSphere.center);
+      renderer.render(scene, quadCamera);
+    }
+    renderer.setScissorTest(false);
+  } else {
+    let direction: [number, number, number];
+    if (options.azimuth !== undefined || options.elevation !== undefined) {
+      direction = azimuthElevationToDirection(options.azimuth ?? 45, options.elevation ?? 30);
+    } else {
+      const preset = (options.view as PresetView) || 'isometric';
+      direction = PRESET_DIRECTIONS[preset] ?? PRESET_DIRECTIONS.isometric;
+    }
+
+    const camera = new THREE.PerspectiveCamera(
+      sceneStyle.camera.perspectiveFov,
+      width / height,
+      sceneStyle.camera.near,
+      framing.cameraFar
+    );
+
+    camera.position.copy(
+      computeCameraPosition(
+        direction,
+        fitSphere.center,
+        getDistanceToFitSphere(camera, fitSphere.radius)
+      )
+    );
+    camera.lookAt(fitSphere.center);
+
+    renderer.render(scene, camera);
+  }
+
   const dataUrl = canvas.toDataURL('image/png');
 
   disposePreviewAxesOverlay(axesOverlay);

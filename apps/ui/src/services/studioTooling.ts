@@ -16,7 +16,16 @@ export interface PreviewScreenshotOptions {
   get3dPreviewUrl: () => string | null;
   getPreviewSceneStyle: () => PreviewSceneStyle;
   getUseModelColors: () => boolean;
-  view?: 'current' | 'front' | 'back' | 'top' | 'bottom' | 'left' | 'right' | 'isometric';
+  view?:
+    | 'current'
+    | 'front'
+    | 'back'
+    | 'top'
+    | 'bottom'
+    | 'left'
+    | 'right'
+    | 'isometric'
+    | 'quad_view';
   azimuth?: number;
   elevation?: number;
 }

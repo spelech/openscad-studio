@@ -21,6 +21,7 @@ if (!globalThis.TransformStream) {
 
 jest.unstable_mockModule('@/services/aiService', () => ({
   SYSTEM_PROMPT: '',
+  buildSystemPrompt: () => '',
   buildTools: () => ({}),
   createModel: jest.fn(),
 }));
