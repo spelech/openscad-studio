@@ -8,8 +8,10 @@ use axum::{
     Json, Router,
 };
 use cmd::render::{render_init, render_native, OpenScadBinaryState, RenderNativeRequest};
+use std::path::PathBuf;
 use std::sync::Arc;
 use tower_http::cors::CorsLayer;
+use tower_http::services::{ServeDir, ServeFile};
 use tower_http::trace::TraceLayer;
 
 #[tokio::main]
@@ -22,14 +24,33 @@ async fn main() {
 
     let cors = CorsLayer::permissive();
 
-    let app = Router::new()
+    let static_dir = std::env::var("STATIC_DIR").unwrap_or_else(|_| "dist".to_string());
+    let static_path = PathBuf::from(&static_dir);
+
+    let mut app = Router::new()
         .route("/api/render/init", post(handle_render_init))
-        .route("/api/render/native", post(handle_render_native))
+        .route("/api/render/native", post(handle_render_native));
+
+    if static_path.exists() {
+        tracing::info!("Serving static files from {:?}", static_path);
+        let index_file = static_path.join("index.html");
+        let serve_dir = ServeDir::new(&static_path).not_found_service(ServeFile::new(index_file));
+        app = app.fallback_service(serve_dir);
+    } else {
+        tracing::warn!(
+            "Static directory {:?} does not exist; running in API-only mode",
+            static_path
+        );
+    }
+
+    let app = app
         .layer(TraceLayer::new_for_http())
         .layer(cors)
         .with_state(state);
 
-    let addr = tokio::net::TcpListener::bind("0.0.0.0:3000").await.unwrap();
+    let port = std::env::var("PORT").unwrap_or_else(|_| "3000".to_string());
+    let bind_addr = format!("0.0.0.0:{}", port);
+    let addr = tokio::net::TcpListener::bind(&bind_addr).await.unwrap();
     tracing::info!("Listening on {:?}", addr.local_addr());
     axum::serve(addr, app).await.unwrap();
 }

@@ -420,3 +420,46 @@ pub async fn render_native(
         duration_ms,
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_normalize_relative_project_path() {
+        assert_eq!(
+            normalize_relative_project_path("foo/bar/baz.scad").unwrap(),
+            PathBuf::from("foo/bar/baz.scad")
+        );
+        assert_eq!(
+            normalize_relative_project_path("foo/../bar.scad").unwrap(),
+            PathBuf::from("bar.scad")
+        );
+        assert!(normalize_relative_project_path("../escaping.scad").is_err());
+        assert!(normalize_relative_project_path("/absolute/path.scad").is_err());
+    }
+
+    #[test]
+    fn test_create_render_workspace_isolated() {
+        let mut aux = HashMap::new();
+        aux.insert("dep.scad".to_string(), "size = 10;".to_string());
+
+        let ws = create_render_workspace(
+            "cube(10);",
+            "output.off",
+            &Some(aux),
+            &None,
+            &None,
+            &None,
+        )
+        .unwrap();
+
+        assert!(ws.temp_dir.exists());
+        assert!(ws.input_path.exists());
+        assert!(ws.temp_dir.join("dep.scad").exists());
+
+        // Cleanup
+        fs::remove_dir_all(&ws.temp_dir).ok();
+    }
+}
+

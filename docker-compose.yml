@@ -1,0 +1,14 @@
+services:
+  openscad-studio:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./workspace:/workspace
+    environment:
+      - RUST_LOG=info
+      - STATIC_DIR=/app/dist
+      - PORT=3000
+    restart: unless-stopped

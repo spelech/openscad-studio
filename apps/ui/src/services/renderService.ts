@@ -589,17 +589,43 @@ export function getRenderService(): IRenderService {
 /**
  * Ensure the correct render service is loaded.
  * On Tauri, waits for NativeRenderService to load and swaps it in.
- * On web, resolves immediately.
+ * On web, checks if the container HTTP API (/api/render/init) is available and swaps in HttpRenderService,
+ * otherwise defaults to WasmRenderService.
  * Call this once at startup before the first render.
  */
 export async function ensureRenderService(): Promise<IRenderService> {
-  if (nativeServicePromise) {
-    const mod = await nativeServicePromise;
-    if (mod && (!globalInstance || globalInstance instanceof WasmRenderService)) {
-      if (globalInstance) globalInstance.dispose();
-      globalInstance = new mod.NativeRenderService();
+  if (isTauri()) {
+    if (nativeServicePromise) {
+      const mod = await nativeServicePromise;
+      if (mod && (!globalInstance || !(globalInstance instanceof mod.NativeRenderService))) {
+        if (globalInstance) globalInstance.dispose();
+        globalInstance = new mod.NativeRenderService();
+      }
+    }
+  } else if (typeof fetch === 'function') {
+    try {
+      const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const timeoutId = controller ? setTimeout(() => controller.abort(), 1500) : null;
+      const res = await fetch('/api/render/init', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        signal: controller?.signal,
+      });
+      if (timeoutId) clearTimeout(timeoutId);
+
+      if (res.ok) {
+        const mod = await import('./httpRenderService');
+        if (!globalInstance || !(globalInstance instanceof mod.HttpRenderService)) {
+          if (globalInstance) globalInstance.dispose();
+          globalInstance = new mod.HttpRenderService();
+        }
+        return globalInstance;
+      }
+    } catch {
+      // Backend not available; fallback to WasmRenderService
     }
   }
+
   if (!globalInstance) {
     globalInstance = new WasmRenderService();
   }
