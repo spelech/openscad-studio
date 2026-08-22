@@ -1,4 +1,5 @@
 import { useSyncExternalStore, useCallback } from 'react';
+import type { AiPromptProfile } from '../prompts/types';
 
 export interface EditorSettings {
   formatOnSave: boolean;
@@ -62,6 +63,11 @@ export interface McpSettings {
   port: number;
 }
 
+export interface AiAgentSettings {
+  promptProfile: AiPromptProfile;
+  customPrompt: string;
+}
+
 export interface Settings {
   editor: EditorSettings;
   appearance: AppearanceSettings;
@@ -71,6 +77,7 @@ export interface Settings {
   privacy: PrivacySettings;
   project: ProjectSettings;
   mcp: McpSettings;
+  ai: AiAgentSettings;
 }
 
 const DEFAULT_VIM_CONFIG = `# Vim Configuration
@@ -150,6 +157,10 @@ const DEFAULT_SETTINGS: Settings = {
     enabled: true,
     port: 32123,
   },
+  ai: {
+    promptProfile: 'maker',
+    customPrompt: '',
+  },
 };
 
 const SETTINGS_KEY = 'openscad-studio-settings';
@@ -197,6 +208,10 @@ export function loadSettings(): Settings {
         mcp: {
           ...DEFAULT_SETTINGS.mcp,
           ...(parsed.mcp || {}),
+        },
+        ai: {
+          ...DEFAULT_SETTINGS.ai,
+          ...(parsed.ai || {}),
         },
       };
     }

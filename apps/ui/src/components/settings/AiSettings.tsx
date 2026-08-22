@@ -16,7 +16,8 @@ import {
   getAvailableProviders as getAvailableProvidersFromStore,
   type AiProvider,
 } from '../../stores/apiKeyStore';
-import { useSettings } from '../../stores/settingsStore';
+import { useSettings, updateSetting } from '../../stores/settingsStore';
+import { PROMPT_PROFILE_LIST, type AiPromptProfile } from '../../prompts';
 import { getPlatform } from '../../platform';
 import { notifyError, notifySuccess } from '../../utils/notifications';
 import {
@@ -404,9 +405,37 @@ export const AiSettings = forwardRef<AiSettingsHandle, AiSettingsProps>(
               </div>
             </label>
 
+            <div className="flex flex-col" style={{ gap: 'var(--space-helper-gap)' }}>
+              <Text variant="caption" color="secondary">
+                Quick Presets
+              </Text>
+              <div className="flex flex-wrap gap-2">
+                {[
+                  { name: 'Ollama', url: 'http://127.0.0.1:11434/v1' },
+                  { name: 'LiteLLM', url: 'http://localhost:4000/v1' },
+                  { name: 'LM Studio', url: 'http://localhost:1234/v1' },
+                  { name: 'llama.cpp', url: 'http://127.0.0.1:8080/v1' },
+                ].map((preset) => (
+                  <Button
+                    key={preset.name}
+                    type="button"
+                    size="sm"
+                    variant={customBaseUrl === preset.url ? 'primary' : 'ghost'}
+                    onClick={() => {
+                      setProvider('openai-compatible');
+                      setCustomBaseUrl(preset.url);
+                    }}
+                    className="text-xs font-mono"
+                  >
+                    {preset.name}
+                  </Button>
+                ))}
+              </div>
+            </div>
+
             <Text variant="caption" color="tertiary">
-              Examples: Ollama `http://127.0.0.1:11434/v1`, llama.cpp `http://127.0.0.1:8080/v1`, LM
-              Studio `http://localhost:1234/v1`.
+              For LiteLLM, ensure CORS is enabled (`--cors_origin "*"`). For Ollama and LM Studio,
+              API keys are optional.
             </Text>
 
             {isWeb ? (
@@ -443,6 +472,69 @@ export const AiSettings = forwardRef<AiSettingsHandle, AiSettingsProps>(
                 Clear
               </Button>
             </div>
+          </SettingsCardSection>
+        </SettingsCard>
+
+        <SettingsCard className="ph-no-capture">
+          <SettingsCardHeader
+            title="AI Prompt Profile & Instructions"
+            description="Choose how the AI approaches modeling, tolerances, and library usage."
+          />
+          <SettingsCardSection className="flex flex-col" style={{ gap: 'var(--space-field-gap)' }}>
+            <label className="flex flex-col" style={{ gap: 'var(--space-helper-gap)' }}>
+              <Text variant="caption" color="secondary">
+                Active Prompt Profile
+              </Text>
+              <select
+                value={settings.ai?.promptProfile ?? 'maker'}
+                onChange={(e) => {
+                  updateSetting('ai', {
+                    promptProfile: e.target.value as AiPromptProfile,
+                  });
+                }}
+                className="px-3 py-2 rounded-md text-sm transition-colors border"
+                style={{
+                  backgroundColor: 'var(--bg-input, var(--bg-secondary))',
+                  color: 'var(--text-primary)',
+                  borderColor: 'var(--border-subtle)',
+                }}
+              >
+                {PROMPT_PROFILE_LIST.map((prof) => (
+                  <option key={prof.id} value={prof.id}>
+                    {prof.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <Text variant="caption" color="tertiary">
+              {
+                PROMPT_PROFILE_LIST.find((p) => p.id === (settings.ai?.promptProfile ?? 'maker'))
+                  ?.description
+              }
+            </Text>
+
+            <label className="flex flex-col" style={{ gap: 'var(--space-helper-gap)' }}>
+              <Text variant="caption" color="secondary">
+                Custom Prompt / Extra Instructions (optional)
+              </Text>
+              <textarea
+                value={settings.ai?.customPrompt ?? ''}
+                onChange={(e) => {
+                  updateSetting('ai', {
+                    customPrompt: e.target.value,
+                  });
+                }}
+                placeholder="e.g., Always use M3 metric fasteners, prefer 0.2mm layer height, add teardrop holes for horizontal bores..."
+                rows={3}
+                className="px-3 py-2 rounded-md text-sm font-mono transition-colors border resize-y"
+                style={{
+                  backgroundColor: 'var(--bg-input, var(--bg-secondary))',
+                  color: 'var(--text-primary)',
+                  borderColor: 'var(--border-subtle)',
+                }}
+              />
+            </label>
           </SettingsCardSection>
         </SettingsCard>
 
