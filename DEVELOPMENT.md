@@ -26,9 +26,15 @@ bash apps/ui/src-tauri/scripts/download-openscad.sh
 # Build for production
 pnpm web:build    # Web
 pnpm tauri:build  # Desktop
+
+# Run standalone Linux server backend (apps/server)
+cargo run --manifest-path apps/server/Cargo.toml
+
+# Run full container environment locally
+docker compose up -d
 ```
 
-Desktop development requires the [Rust toolchain](https://rustup.rs/) and a recent OpenSCAD binary. Web development only needs Node.js 18+ and pnpm.
+Desktop development requires the [Rust toolchain](https://rustup.rs/) and a recent OpenSCAD binary. Web development only needs Node.js 18+ and pnpm. Server and container deployment require Docker or a local OpenSCAD binary in `$PATH`.
 
 ## Share Feature Testing
 

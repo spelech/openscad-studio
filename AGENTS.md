@@ -4,13 +4,17 @@ This document describes the AI system that is currently implemented in OpenSCAD 
 
 ## Overview
 
-OpenSCAD Studio runs the AI copilot entirely on the client side.
+OpenSCAD Studio runs the AI copilot client-side with multi-platform deployment options:
 
-- The same React/TypeScript AI stack is used in both the standalone web app and the Tauri desktop app.
-- Model requests are still made directly from the frontend with the Vercel AI SDK.
-- Hosted providers use Anthropic/OpenAI endpoints; local and self-hosted models use a configurable OpenAI-compatible endpoint such as Ollama, llama.cpp, or LM Studio.
+- The same React/TypeScript AI stack is used in the standalone web app, the Tauri desktop app, and the containerized web server.
+- Model requests are made directly from the frontend with the Vercel AI SDK.
+- Hosted providers use Anthropic/OpenAI endpoints; local and self-hosted models use a configurable OpenAI-compatible endpoint such as LiteLLM, Ollama, llama.cpp, or LM Studio.
 - Tauri provides desktop shell features such as native file dialogs, filesystem access, native rendering, and a desktop-only localhost MCP bridge for external agents.
-- OpenSCAD rendering is client-side: web uses `openscad-wasm` in a Web Worker, while the desktop app uses a bundled native OpenSCAD binary invoked via Tauri IPC commands.
+- Containerized Linux server (`apps/server`) provides native OpenSCAD binary execution with Manifold engine support, forward-auth user-isolated workspaces (PocketID / TinyAuth), and bundled BOSL2 libraries.
+- OpenSCAD rendering uses:
+  - `openscad-wasm` in a Web Worker (static web)
+  - Bundled native OpenSCAD binary via Tauri IPC (macOS desktop)
+  - Bundled native OpenSCAD Manifold binary via Axum HTTP API (Linux container server)
 
 The top-level `README.md` is user-facing. Keep it focused on product-level information and avoid turning it into an engineering index; architecture, roadmap, analytics, and implementation details should live in assistant/developer docs instead.
 
@@ -40,13 +44,15 @@ Preserve and tighten the current aesthetic instead of replacing it. The existing
 
 ```
 ┌─────────────────────────────────────────────────────────────┐
-│ React Frontend (shared by Web + Tauri desktop)             │
-│ ├── WelcomeScreen.tsx      (welcome composer)              │
+│ React Frontend (shared by Web, Desktop & Linux Server)      │
+│ ├── WelcomeScreen.tsx      (welcome composer + profiles)   │
 │ ├── AiPromptPanel.tsx      (chat transcript + composer)    │
+│ ├── PromptProfileSelector  (Maker, BOSL2, Vanilla, Compact)│
 │ ├── AiComposer.tsx         (shared text/image input)       │
 │ ├── useAiAgent.ts          (AI state, streaming, drafts)   │
 │ ├── aiService.ts           (model + tool definitions)      │
-│ └── useOpenScad.ts         (rendering + diagnostics)       │
+│ ├── prompts/               (modular prompt profile catalog)│
+│ └── renderService.ts       (wasm, tauri IPC, or HTTP server)│
 └─────────────────────────────────────────────────────────────┘
                  │
                  │ HTTPS / localhost from the client
@@ -62,32 +68,42 @@ Preserve and tighten the current aesthetic instead of replacing it. The existing
                  │
                  ▼
         ┌───────────────────┐
+        │ LiteLLM / Ollama  │
         │ OpenAI-compatible │
-        │ local endpoint    │
         └───────────────────┘
 
-Desktop-only shell services:
-┌─────────────────────────────────────────────────────────────┐
-│ Tauri / Rust                                                │
-│ ├── native menus                                            │
-│ ├── file open/save/export commands                          │
-│ ├── native OpenSCAD binary rendering (render.rs)            │
-│ ├── localhost MCP server for external agents (mcp.rs)       │
-│ ├── working-directory/history helpers                       │
-│ └── desktop packaging/runtime                               │
-└─────────────────────────────────────────────────────────────┘
+Server and Desktop Execution Environments:
+┌───────────────────────────────┐     ┌───────────────────────────────┐
+│ Tauri / Rust (macOS Desktop)  │     │ Axum Server (Linux Container) │
+│ ├── native menus & dialogs    │     │ ├── static SPA serving        │
+│ ├── native OpenSCAD binary    │     │ ├── native OpenSCAD rendering │
+│ ├── localhost MCP server      │     │ ├── PocketID user isolation   │
+│ └── local project directories │     │ └── bundled BOSL2 library     │
+└───────────────────────────────┘     └───────────────────────────────┘
 ```
+
+## AI Prompt Profiles Architecture
+
+System prompts are organized modularly under `apps/ui/src/prompts/`:
+
+1. **3D Printing & Maker Expert (`maker`)**: The default profile tuned for rapid physical fabrication. Enforces the Epsilon overlap rule (`eps = 0.01; translate([0,0,-eps]) cylinder(...)`) to guarantee clean non-manifold booleans, mechanical fit tolerances (0.15mm press fit, 0.30mm sliding fit, hole shrinkage compensation, 45° chamfers), `$fs/$fa` performance constraints, Customizer `@studio` metadata annotations, and mandatory `get_diagnostics` verification loops.
+2. **BOSL2 Advanced Parametric CAD (`bosl2`)**: Includes `<BOSL2/std.scad>` syntax, attachments (`attach(TOP, BOTTOM)`), `cuboid`, `cyl`, `prismoid`, `diff("tag")`, `metric_bolt`, and `teardrop`.
+3. **Vanilla OpenSCAD (`vanilla`)**: Full standard language reference and advanced CSG operations (`hull`, `minkowski`, `offset`, extrusions).
+4. **Compact (`compact`)**: Token-efficient prompt (~30 lines) optimized for small context windows and fast local LLMs (Ollama / llama.cpp / LiteLLM).
+5. **Custom (`custom`)**: User-defined instructions and system prompt overrides.
+
+Users can switch active prompt profiles dynamically in `AiSettings.tsx` or via the composer `PromptProfileSelector` toolbar badge.
 
 ## Security Model
 
 ### API keys and local provider settings
 
-Hosted AI API keys are currently stored client-side in obfuscated localStorage-backed state, including when the app runs inside the Tauri webview. OpenAI-compatible provider settings, including base URL, model id, and optional API key, are also stored locally.
+Hosted AI API keys are currently stored client-side in obfuscated localStorage-backed state, including when the app runs inside the Tauri webview or container web client. OpenAI-compatible provider settings (LiteLLM, Ollama, LM Studio), including base URL, model id, and optional API key, are also stored locally.
 
-- This is a convenience tradeoff for a shared web + desktop AI implementation.
+- This is a convenience tradeoff for a shared web + desktop + container AI implementation.
 - It is not equivalent to backend-only secret storage.
 - The current architecture intentionally prioritizes one shared AI stack across web and desktop over secret isolation.
-- Local provider API keys are optional; Ollama and LM Studio typically work without one.
+- Local provider API keys are optional; Ollama and LM Studio work without one, while LiteLLM uses Bearer keys when configured.
 
 Relevant code:
 
@@ -95,9 +111,22 @@ Relevant code:
 - `apps/ui/src/hooks/useAiAgent.ts`
 - `apps/ui/src/services/aiService.ts`
 
+### Multi-User Workspace Sandboxing
+
+When deployed via Docker / Linux server (`apps/server`), the backend supports Forward-Auth authentication proxies (PocketID, TinyAuth, Remote-User, Authelia, Authentik):
+
+- Authenticated user identities are extracted from forward-auth headers (`X-PocketID-User`, `Remote-User`, `X-Forwarded-User`).
+- User IDs are strictly sanitized against path traversal and sandboxed under `/workspace/users/{user_id}/`.
+- Unauthenticated requests default to `/workspace/default/`.
+
+Relevant code:
+
+- `apps/server/src/auth.rs`
+- `apps/server/src/cmd/render.rs`
+
 ### Editing model
 
-The AI editing flow is still diff-based and validated client-side:
+The AI editing flow is diff-based and validated client-side:
 
 1. The model reads the current OpenSCAD code through tools.
 2. The model proposes exact-string edits through `apply_edit`.
@@ -117,33 +146,34 @@ Relevant code:
 
 1. The user types a prompt or attaches images in the shared composer.
 2. `useAiAgent.ts` converts chat messages into Vercel AI SDK message parts.
-3. `streamText()` sends the request directly to the selected provider.
+3. `streamText()` sends the request directly to the selected provider (Anthropic, OpenAI, or OpenAI-compatible LiteLLM/Ollama).
 4. Streaming text and tool calls update the transcript in real time.
 5. Tool execution happens locally in the frontend.
 
-The in-app copilot still has no Rust-side model transport or backend conversation loop. Desktop builds now also expose a localhost MCP server from Tauri for external-agent workflows, with requests bridged into the active workspace window.
+Desktop builds also expose a localhost MCP server from Tauri for external-agent workflows, with requests bridged into the active workspace window.
 
 ### Provider selection
 
 - The current provider and model id are stored together in local storage.
-- Legacy bare model ids are migrated to provider-aware selections.
+- Quick presets exist for hosted providers (Anthropic, OpenAI) and local/gateway servers (**LiteLLM**, **Ollama**, **LM Studio**, **llama.cpp**).
 - Available hosted models are fetched from provider APIs on the client when keys exist.
-- The OpenAI-compatible provider is available when a base URL and model id are configured; `/models` is used when the local server supports it.
+- The OpenAI-compatible provider queries `/models` when supported by the local gateway.
 
 Relevant code:
 
 - `apps/ui/src/hooks/useModels.ts`
 - `apps/ui/src/components/ModelSelector.tsx`
+- `apps/ui/src/components/settings/AiSettings.tsx`
 - `apps/ui/src/stores/apiKeyStore.ts`
 
 ## Tool Definitions
 
-The client-side AI agent currently exposes these tools through `aiService.ts`:
+The client-side AI agent exposes these tools through `aiService.ts`:
 
 - `get_project_context`
 - `list_folder_contents`
 - `read_file`
-- `get_preview_screenshot`
+- `get_preview_screenshot`: Captures current view, preset camera angles, or `quad_view` (2x2 grid composite of Top, Front, Right, and Isometric views for full 3D spatial grounding)
 - `apply_edit`
 - `create_file`
 - `set_render_target`
@@ -153,34 +183,34 @@ The client-side AI agent currently exposes these tools through `aiService.ts`:
 
 All tool execution is implemented in TypeScript and runs inside the app frontend.
 
-## Desktop vs Web
+## Deployment Targets: Web vs Desktop vs Linux Container
 
 ### Shared
-
 - React UI
-- AI chat/composer state
+- AI chat/composer state and dynamic prompt profiles
 - Vercel AI SDK provider calls
-- diagnostics parsing
-- image attachment preprocessing
+- Diagnostics parsing
+- Image attachment preprocessing and multi-view rendering
+
+### Linux Container (`apps/server` / Docker)
+- Bundled native OpenSCAD binary with Manifold CSG engine
+- Bundled BOSL2 parametric CAD library
+- User-isolated filesystem workspaces with PocketID / TinyAuth forward-auth support
+- Standalone SPA hosting and REST render endpoints (`/api/render/native`, `/api/health`, `/api/info`, `/api/auth/me`)
 
 ### Tauri-only
+- Native file dialogs
+- Full local filesystem reads/writes
+- Native menus
+- Desktop packaging/runtime
+- Native OpenSCAD binary rendering via IPC
+- Localhost MCP endpoint for external agents
+- Multi-file project directory management
 
-- native file dialogs
-- full filesystem reads/writes
-- native menus
-- desktop packaging/runtime
-- native OpenSCAD binary rendering
-- localhost MCP endpoint for external agents
-- multi-file project directory management
-- library path resolution
-
-### Web-only constraints
-
-- browser file APIs are limited compared to desktop
-- SharedArrayBuffer requires COOP/COEP headers
-- local storage and File System Access API behavior depends on browser support
-- rendering via openscad-wasm (no native binary)
-- no persistent project directories (files are in-memory)
+### Static Web (`openscad-wasm`)
+- In-browser rendering via WebAssembly Web Worker
+- In-memory ephemeral file system
+- Share link publishing via Cloudflare Pages + KV/R2
 
 ## Parallel agents
 

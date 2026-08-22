@@ -47,21 +47,55 @@ OpenSCAD Studio is a professional editor for OpenSCAD — the programmable solid
 
 ### AI Copilot
 
-- **In-app chat** — Stream responses from Claude, GPT, or local OpenAI-compatible models such as Ollama, llama.cpp, and LM Studio to generate, explain, and fix OpenSCAD code
+- **In-app chat** — Stream responses from Claude, GPT, or local OpenAI-compatible models such as LiteLLM, Ollama, llama.cpp, and LM Studio to generate, explain, and fix OpenSCAD code
+- **AI Prompt Profiles** — Selectable prompt personalities: **3D Printing & Maker Expert** (enforces Epsilon non-manifold overlap rules, print tolerances, and chamfers), **BOSL2 Advanced Parametric CAD**, **Vanilla OpenSCAD**, and **Compact**
+- **Vision Projections** — Supports multi-angle and `quad_view` (Top, Front, Right, Isometric 2x2 grid) screenshots for vision model spatial grounding
 - **MCP support (desktop)** — Exposes a localhost MCP server so external agents like [Claude Code](https://claude.ai/code) can render models, read diagnostics, capture screenshots, and edit files in your active workspace
 
 ### Platform
 
-- **Runs everywhere** — Web app at [openscad-studio.pages.dev](https://openscad-studio.pages.dev) and macOS desktop app
+- **Runs everywhere** — Web app at [openscad-studio.pages.dev](https://openscad-studio.pages.dev), macOS desktop app, and self-hosted Docker container
+- **Bundled Libraries** — Native OpenSCAD container includes the [BOSL2](https://github.com/BelfrySCAD/BOSL2) parametric CAD library out of the box
+- **Forward-Auth User Isolation** — Multi-user workspaces sandboxed automatically via reverse-proxy headers (PocketID, TinyAuth, Remote-User)
 - **Share links** — Publish browser-based share links with thumbnail previews for remixable examples
 
 **Known limitation:** Special operators (`!`, `#`, `%`, `*`) are not yet reflected in the preview.
 
-## 📦 Installation
+## 📦 Installation & Deployment
 
 ### Web (No Install)
 
 Visit **[openscad-studio.pages.dev](https://openscad-studio.pages.dev)**. Works in recent Chrome, Edge, and Firefox builds with SharedArrayBuffer support. No OpenSCAD installation needed — rendering is done via WebAssembly in your browser.
+
+### Docker / Self-Hosted Server (Linux)
+
+Run the containerized server with bundled native OpenSCAD (Manifold engine) and BOSL2:
+
+```bash
+docker run -d \
+  --name openscad-studio \
+  -p 3000:3000 \
+  -v /path/to/workspace:/workspace \
+  ghcr.io/spelech/openscad-studio:latest
+```
+
+Or via Docker Compose:
+
+```yaml
+services:
+  openscad-studio:
+    image: ghcr.io/spelech/openscad-studio:latest
+    container_name: openscad-studio
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./workspace:/workspace
+    environment:
+      - PORT=3000
+      - OPENSCADPATH=/opt/openscad/libraries
+      - WORKSPACE_DIR=/workspace
+```
 
 ### Desktop (macOS)
 
