@@ -1,18 +1,43 @@
+mod auth;
 mod cmd;
 
+use auth::{extract_user_from_headers, UserProfile};
 use axum::{
     extract::State,
-    http::StatusCode,
+    http::{HeaderMap, StatusCode},
     response::IntoResponse,
-    routing::post,
+    routing::{get, post},
     Json, Router,
 };
-use cmd::render::{render_init, render_native, OpenScadBinaryState, RenderNativeRequest};
+use cmd::render::{
+    discover_available_libraries, render_init, render_native, OpenScadBinaryState,
+    RenderNativeRequest,
+};
+use serde::Serialize;
 use std::path::PathBuf;
 use std::sync::Arc;
 use tower_http::cors::CorsLayer;
 use tower_http::services::{ServeDir, ServeFile};
 use tower_http::trace::TraceLayer;
+
+const SERVER_VERSION: &str = env!("CARGO_PKG_VERSION");
+
+#[derive(Serialize)]
+struct HealthResponse {
+    status: &'static str,
+    version: &'static str,
+    openscad_version: Option<String>,
+}
+
+#[derive(Serialize)]
+struct InfoResponse {
+    status: &'static str,
+    version: &'static str,
+    openscad_version: Option<String>,
+    user: UserProfile,
+    libraries: Vec<String>,
+    backends: Vec<&'static str>,
+}
 
 #[tokio::main]
 async fn main() {
@@ -28,6 +53,9 @@ async fn main() {
     let static_path = PathBuf::from(&static_dir);
 
     let mut app = Router::new()
+        .route("/api/health", get(handle_health))
+        .route("/api/info", get(handle_info))
+        .route("/api/auth/me", get(handle_auth_me))
         .route("/api/render/init", post(handle_render_init))
         .route("/api/render/native", post(handle_render_native));
 
@@ -53,6 +81,46 @@ async fn main() {
     let addr = tokio::net::TcpListener::bind(&bind_addr).await.unwrap();
     tracing::info!("Listening on {:?}", addr.local_addr());
     axum::serve(addr, app).await.unwrap();
+}
+
+async fn handle_health(
+    State(state): State<Arc<OpenScadBinaryState>>,
+) -> impl IntoResponse {
+    let openscad_version = state.version.lock().await.clone();
+    (
+        StatusCode::OK,
+        Json(HealthResponse {
+            status: "ok",
+            version: SERVER_VERSION,
+            openscad_version,
+        }),
+    )
+}
+
+async fn handle_info(
+    State(state): State<Arc<OpenScadBinaryState>>,
+    headers: HeaderMap,
+) -> impl IntoResponse {
+    let openscad_version = state.version.lock().await.clone();
+    let user = extract_user_from_headers(&headers);
+    let libraries = discover_available_libraries();
+
+    (
+        StatusCode::OK,
+        Json(InfoResponse {
+            status: "ok",
+            version: SERVER_VERSION,
+            openscad_version,
+            user,
+            libraries,
+            backends: vec!["manifold", "cgal"],
+        }),
+    )
+}
+
+async fn handle_auth_me(headers: HeaderMap) -> impl IntoResponse {
+    let user = extract_user_from_headers(&headers);
+    (StatusCode::OK, Json(user))
 }
 
 async fn handle_render_init(

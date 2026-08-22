@@ -271,6 +271,35 @@ fn create_render_workspace(
 const RENDER_TIMEOUT_SECS: u64 = 120;
 const MAX_STDERR_BYTES: usize = 100 * 1024; // 100KB
 
+/// Discover available bundled/system libraries (such as BOSL2, MCAD) on the server.
+pub fn discover_available_libraries() -> Vec<String> {
+    let mut libs = Vec::new();
+    let candidate_dirs = [
+        PathBuf::from("/opt/openscad/libraries"),
+        PathBuf::from("/usr/share/openscad/libraries"),
+        PathBuf::from("/app/libraries"),
+    ];
+
+    for dir in &candidate_dirs {
+        if let Ok(entries) = fs::read_dir(dir) {
+            for entry in entries.flatten() {
+                if let Ok(file_type) = entry.file_type() {
+                    if file_type.is_dir() {
+                        if let Some(name) = entry.file_name().to_str() {
+                            if !name.starts_with('.') && !libs.contains(&name.to_string()) {
+                                libs.push(name.to_string());
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    libs.sort();
+    libs
+}
+
 /// Initialize the native render backend: find the binary and cache its path.
 pub async fn render_init(
     state: Arc<OpenScadBinaryState>,
@@ -320,6 +349,26 @@ pub async fn render_native(
 
     // Build the command using tokio::process::Command
     let mut cmd = Command::new(&binary_path);
+
+    // Add default system library paths if they exist and aren't already specified
+    let system_lib_dirs = [
+        "/opt/openscad/libraries",
+        "/usr/share/openscad/libraries",
+        "/app/libraries",
+    ];
+    for lib_dir in system_lib_dirs {
+        let p = Path::new(lib_dir);
+        if p.exists() {
+            cmd.arg(format!("-L{}", lib_dir));
+        }
+    }
+
+    // Add user-requested library paths
+    if let Some(ref lib_paths) = req.library_paths {
+        for lp in lib_paths {
+            cmd.arg(format!("-L{}", lp));
+        }
+    }
 
     // Replace placeholder paths in args with actual workspace paths
     for arg in &req.args {
